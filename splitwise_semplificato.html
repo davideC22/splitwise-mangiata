@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Gestione Spese - Splitwise Semplificato</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f9f9f9; }
+    h1 { color: #333; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 20px; background: #fff; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    th { background: #007BFF; color: #fff; }
+    input[type="text"], input[type="number"] { width: 95%; padding: 5px; }
+    button { padding: 10px 15px; margin: 5px 0; background: #007BFF; color: #fff; border: none; cursor: pointer; border-radius: 5px; }
+    button:hover { background: #0056b3; }
+    .result { background: #fff; padding: 15px; border-radius: 5px; border: 1px solid #ccc; }
+    .positive { color: green; font-weight: bold; }
+    .negative { color: red; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Gestione Spese - Semplifica Debiti</h1>
+
+  <h3>Partecipanti</h3>
+  <input type="text" id="partecipanti" value="Antonio,Davide,Irene,Peppe,Mariarosa,Alfio,Fidanzata Alfio" style="width:100%">
+  <small>Scrivi i nomi separati da virgola</small>
+
+  <h3>Spese</h3>
+  <table id="tabella-spese">
+    <thead>
+      <tr>
+        <th>Pagatore</th>
+        <th>Importo (€)</th>
+        <th>Descrizione</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><input type="text" value="Davide"></td>
+        <td><input type="number" value="40"></td>
+        <td><input type="text" value="Carne"></td>
+        <td><button onclick="rimuoviRiga(this)">❌</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <button onclick="aggiungiRiga()">➕ Aggiungi spesa</button>
+  <button onclick="calcola()">✅ Calcola</button>
+
+  <div class="result" id="risultato"></div>
+
+  <script>
+    function aggiungiRiga() {
+      let tbody = document.querySelector("#tabella-spese tbody");
+      let tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><input type="text"></td>
+        <td><input type="number"></td>
+        <td><input type="text"></td>
+        <td><button onclick="rimuoviRiga(this)">❌</button></td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    function rimuoviRiga(btn) {
+      btn.parentElement.parentElement.remove();
+    }
+
+    function calcola() {
+      let partecipanti = document.getElementById("partecipanti").value.split(",").map(p => p.trim()).filter(p => p);
+      let spese = document.querySelectorAll("#tabella-spese tbody tr");
+
+      let pagato = {};
+      partecipanti.forEach(p => pagato[p] = 0);
+
+      let totale = 0;
+      spese.forEach(riga => {
+        let nome = riga.querySelector("td:nth-child(1) input").value.trim();
+        let importo = parseFloat(riga.querySelector("td:nth-child(2) input").value) || 0;
+        if (nome && importo > 0) {
+          if (!(nome in pagato)) pagato[nome] = 0;
+          pagato[nome] += importo;
+          totale += importo;
+        }
+      });
+
+      let quota = totale / partecipanti.length;
+      let saldi = {};
+      partecipanti.forEach(p => saldi[p] = (pagato[p] || 0) - quota);
+
+      // --- SEMPLIFICAZIONE DEBITI ---
+      let debitori = Object.entries(saldi).filter(([_, s]) => s < 0).map(([n, s]) => [n, -s]);
+      let creditori = Object.entries(saldi).filter(([_, s]) => s > 0).map(([n, s]) => [n, s]);
+
+      let trasferimenti = [];
+      while (debitori.length && creditori.length) {
+        debitori.sort((a,b)=>b[1]-a[1]);   // più indebitato
+        creditori.sort((a,b)=>b[1]-a[1]); // più creditore
+
+        let [debNome, debImporto] = debitori[0];
+        let [credNome, credImporto] = creditori[0];
+
+        let importo = Math.min(debImporto, credImporto);
+        trasferimenti.push(`${debNome} → ${credNome}: ${importo.toFixed(2)} €`);
+
+        debImporto -= importo;
+        credImporto -= importo;
+
+        if (debImporto === 0) debitori.shift(); else debitori[0][1] = debImporto;
+        if (credImporto === 0) creditori.shift(); else creditori[0][1] = credImporto;
+      }
+
+      // --- Mostra risultato ---
+      let out = `<h3>Riepilogo</h3>`;
+      out += `<p><b>Totale speso:</b> ${totale.toFixed(2)} €<br>`;
+      out += `<b>Quota per persona:</b> ${quota.toFixed(2)} €</p>`;
+
+      out += `<table><tr><th>Persona</th><th>Saldo</th></tr>`;
+      partecipanti.forEach(p => {
+        let saldo = saldi[p].toFixed(2);
+        let cls = saldi[p] >= 0 ? "positive" : "negative";
+        out += `<tr><td>${p}</td><td class="${cls}">${saldo} €</td></tr>`;
+      });
+      out += `</table>`;
+
+      out += `<h3>Semplificazione dei debiti</h3>`;
+      if (trasferimenti.length === 0) {
+        out += `<p>Tutti i conti sono già pari ✅</p>`;
+      } else {
+        out += "<ul>";
+        trasferimenti.forEach(t => out += `<li>${t}</li>`);
+        out += "</ul>";
+      }
+
+      document.getElementById("risultato").innerHTML = out;
+    }
+  </script>
+</body>
+</html>
